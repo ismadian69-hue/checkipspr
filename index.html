@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>PRO IP Analyzer</title>
+
+<style>
+body {
+  font-family: Arial;
+  background: linear-gradient(135deg,#020617,#0f172a);
+  color: #e2e8f0;
+  padding: 30px;
+}
+
+h1 { text-align:center; }
+
+textarea {
+  width:100%;
+  height:140px;
+  border-radius:12px;
+  padding:15px;
+  background:#020617;
+  color:white;
+  border:1px solid #334155;
+}
+
+button {
+  padding:10px 15px;
+  border:none;
+  border-radius:10px;
+  margin:5px;
+  cursor:pointer;
+  font-weight:bold;
+}
+
+.check { background:#3b82f6; color:white; }
+.csv { background:#22c55e; color:white; }
+
+.progress {
+  height:8px;
+  background:#1e293b;
+  border-radius:10px;
+  margin-top:15px;
+  overflow:hidden;
+}
+
+.progress-bar {
+  height:100%;
+  width:0%;
+  background:#3b82f6;
+  transition:0.3s;
+}
+
+input {
+  margin-top:15px;
+  padding:10px;
+  border-radius:10px;
+  border:none;
+  width:250px;
+}
+
+.table-container {
+  margin-top:20px;
+  background:rgba(255,255,255,0.05);
+  backdrop-filter:blur(10px);
+  border-radius:15px;
+  overflow:hidden;
+}
+
+table {
+  width:100%;
+  border-collapse:collapse;
+}
+
+th, td {
+  padding:12px;
+  text-align:left;
+}
+
+th {
+  background:#020617;
+  color:#94a3b8;
+}
+
+tr:hover {
+  background:rgba(59,130,246,0.1);
+}
+
+.success { color:#22c55e; }
+.error { color:#ef4444; }
+
+.ip { font-family:monospace; color:#38bdf8; }
+
+.badge {
+  background:#1e293b;
+  padding:4px 8px;
+  border-radius:6px;
+  font-size:12px;
+}
+</style>
+
+</head>
+
+<body>
+
+<h1>🚀 PRO IP Analyzer</h1>
+
+<textarea id="ips" placeholder="One IP per line or comma separated"></textarea><br>
+
+<button class="check" onclick="start()">Check</button> <button class="csv" onclick="downloadCSV()">Download CSV</button>
+
+<br>
+<input id="search" placeholder="Search (IP / ISP / Org / ASN / Country...)" onkeyup="filterTable()">
+
+<div class="progress">
+  <div class="progress-bar" id="bar"></div>
+</div>
+
+<div class="table-container">
+<table>
+<thead>
+<tr>
+<th>IP</th><th>Status</th><th>ISP</th><th>Organization</th><th>ASN</th><th>Country</th><th>City</th>
+</tr>
+</thead>
+<tbody id="results"></tbody>
+</table>
+</div>
+
+<script>
+let resultsData = [];
+
+function parseIPs() {
+  let raw = document.getElementById("ips").value;
+  return raw.split(/[\n,]+/).map(x => x.trim()).filter(x => x);
+}
+
+async function fetchIP(ip) {
+  try {
+    let res = await fetch(`https://ipapi.co/${ip}/json/`);
+    let d = await res.json();
+
+    return {
+      ip: d.ip,
+      status: "Success",
+      isp: d.org,
+      org: d.org,
+      asn: d.asn,
+      country: d.country_name,
+      city: d.city
+    };
+  } catch {
+    return { ip, status: "Error" };
+  }
+}
+
+async function start() {
+  let ips = parseIPs();
+  let results = document.getElementById("results");
+  results.innerHTML = "";
+  resultsData = [];
+
+  let done = 0;
+
+  await Promise.all(
+    ips.map(async (ip) => {
+      let data = await fetchIP(ip);
+      resultsData.push(data);
+
+      results.innerHTML += rowHTML(data);
+
+      done++;
+      document.getElementById("bar").style.width =
+        (done / ips.length * 100) + "%";
+    })
+  );
+
+  localStorage.setItem("history", JSON.stringify(resultsData));
+}
+
+function rowHTML(d) {
+  return `
+  <tr>
+    <td class="ip">${d.ip}</td>
+    <td class="${d.status=='Success'?'success':'error'}">${d.status}</td>
+    <td><span class="badge">${d.isp||'-'}</span></td>
+    <td>${d.org||'-'}</td>
+    <td>${d.asn||'-'}</td>
+    <td>${d.country||'-'}</td>
+    <td>${d.city||'-'}</td>
+  </tr>`;
+}
+
+function downloadCSV() {
+  let csv = "IP,Status,ISP,Organization,ASN,Country,City\n";
+  resultsData.forEach(r => {
+    csv += `${r.ip},${r.status},${r.isp},${r.org},${r.asn},${r.country},${r.city}\n`;
+  });
+
+  let blob = new Blob([csv]);
+  let a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "results.csv";
+  a.click();
+}
+
+function filterTable() {
+  let q = document.getElementById("search").value.toLowerCase();
+  let rows = document.querySelectorAll("#results tr");
+
+  rows.forEach((row, i) => {
+    let d = resultsData[i];
+
+    let text = `
+      ${d.ip}
+      ${d.status}
+      ${d.isp}
+      ${d.org}
+      ${d.asn}
+      ${d.country}
+      ${d.city}
+    `.toLowerCase();
+
+    row.style.display = text.includes(q) ? "" : "none";
+  });
+}
+</script>
+
+</body>
+</html>
